@@ -95,7 +95,15 @@
       <div class="row hidden" id="p4Row">
         <div class="grow"><label>Spiller 4</label><input id="p4" value="Spiller 4"></div>
       </div>
-      <label>Bane</label><input id="courseName" value="Romerike Golfklubb" readonly>
+      <label>Bane</label>
+      <select id="courseSelect">
+        <option value="romerike">Romerike Golfklubb</option>
+        <option value="hauger">Hauger Golfklubb</option>
+        <option value="baerum">Bærum Golfklubb</option>
+        <option value="miklagard">Miklagard Golf</option>
+        <option value="aasgaard">Aas Gaard Golfpark</option>
+        <option value="soon">Soon Golfbane</option>
+      </select>
 <label>Tildelte slag til laget</label><input id="teamStrokes" type="number" min="0" max="54" value="0" inputmode="numeric">
       <div class="row" style="margin-top:12px">
         <button class="btn btn-primary grow" onclick="startRound()">Start runde</button>
@@ -182,12 +190,18 @@
 </nav>
 
 <script>
-const defaultPars=[4,3,5,4,3,5,5,3,4,4,5,3,4,4,5,3,4,4];
-const holeHcp=[13,17,7,1,9,3,5,11,15,18,6,12,4,2,14,8,10,16];
-const holeLength=[254,140,452,334,148,470,471,146,308,285,500,98,316,310,414,150,325,310];
+const COURSES={
+  romerike:{name:'Romerike Golfklubb',pars:[4,3,5,4,3,5,5,3,4,4,5,3,4,4,5,3,4,4],hcp:[13,17,7,1,9,3,5,11,15,18,6,12,4,2,14,8,10,16],length:[254,140,452,334,148,470,471,146,308,285,500,98,316,310,414,150,325,310]},
+  hauger:{name:'Hauger Golfklubb',pars:[4,4,5,3,5,4,3,4,4,4,4,3,4,5,4,5,3,4],hcp:[3,11,5,17,1,7,15,9,13,10,8,16,2,4,12,6,18,14],length:[343,335,444,151,524,369,192,321,370,338,400,186,437,507,439,481,177,360]},
+  baerum:{name:'Bærum Golfklubb',pars:[5,4,3,5,3,4,4,4,5,3,4,5,3,4,4,3,4,4],hcp:[11,5,17,3,15,9,13,7,1,18,12,4,16,8,2,14,6,10],length:[424,330,130,443,156,344,305,294,504,115,299,475,134,433,386,188,349,269]},
+  miklagard:{name:'Miklagard Golf',pars:[4,4,4,5,3,5,3,4,3,4,4,5,4,4,3,5,3,5],hcp:[2,16,10,4,14,8,18,6,12,5,1,11,13,15,17,7,3,9],length:[385,360,366,542,217,535,166,390,146,405,416,525,370,286,130,548,205,550]},
+  aasgaard:{name:'Aas Gaard Golfpark',pars:[5,3,5,4,3,5,3,4,4,4,3,4,4,3,4,4,5,4],hcp:[7,9,5,11,15,13,17,3,1,16,8,10,14,12,18,6,2,4],length:[544,165,500,348,175,482,147,394,345,285,175,300,305,195,324,330,550,415]},
+  soon:{name:'Soon Golfbane',pars:[4,5,4,4,4,4,3,4,3,4,5,4,4,4,4,3,4,3],hcp:[11,3,5,15,1,13,17,9,7,12,4,6,16,2,14,18,10,8],length:[271,509,355,291,389,337,141,334,171,271,509,355,291,389,337,141,334,171]}
+};
+function currentCourse(){return COURSES[state.courseId]||COURSES.romerike}
 let state = JSON.parse(localStorage.getItem('foreAmigosRound')||'null') || {
-  started:false, team:'Fore Amigos', players:['Bjørn','Amigo'], course:'Romerike Golfklubb',
-  teamStrokes:0, currentHole:0, holes:Array.from({length:18},(_,i)=>({par:defaultPars[i],score:null,drive:null,approach:null,putt:null}))
+  started:false, team:'Fore Amigos', players:['Bjørn','Amigo'], courseId:'romerike', course:COURSES.romerike.name,
+  teamStrokes:0, currentHole:0, holes:Array.from({length:18},(_,i)=>({par:COURSES.romerike.pars[i],score:null,drive:null,approach:null,putt:null}))
 };
 if(!state.players){
   state.players=[state.p1||'Bjørn', state.p2||'Amigo'];
@@ -195,6 +209,7 @@ if(!state.players){
   state.holes.forEach(h=>{['drive','approach','putt'].forEach(t=>{ if(h[t] in legacyMap) h[t]=legacyMap[h[t]]; })});
   delete state.p1; delete state.p2;
 }
+if(!state.courseId) state.courseId='romerike';
 
 function save(){try{localStorage.setItem('foreAmigosRound',JSON.stringify(state))}catch(e){console.warn('Kunne ikke lagre lokalt:',e)}}
 function fmt(n){return n===0?'E':n>0?`+${n}`:`${n}`}
@@ -208,10 +223,12 @@ function startRound(){
   const n=parseInt(numPlayers.value,10);
   const names=[];
   for(let i=1;i<=n;i++){ const el=document.getElementById('p'+i); names.push((el&&el.value.trim())||('Spiller '+i)); }
-  state.started=true; state.team=teamName.value.trim()||'Fore Amigos'; state.players=names; state.course=courseName.value.trim(); state.teamStrokes=Math.max(0,parseInt(teamStrokes.value||'0',10));
-  state.currentHole=0; save(); initRound(); showView('round');
+  const course=COURSES[courseSelect.value]||COURSES.romerike;
+  state.started=true; state.team=teamName.value.trim()||'Fore Amigos'; state.players=names; state.courseId=courseSelect.value; state.course=course.name; state.teamStrokes=Math.max(0,parseInt(teamStrokes.value||'0',10));
+  state.currentHole=0; state.holes=Array.from({length:18},(_,i)=>({par:course.pars[i],score:null,drive:null,approach:null,putt:null}));
+  save(); initRound(); showView('round');
 }
-function initRound(){document.getElementById('nav').classList.remove('hidden'); subLabel.textContent=`${state.players.length} Man Scramble · Romerike GK · 2026`; renderAll()}
+function initRound(){document.getElementById('nav').classList.remove('hidden'); subLabel.textContent=`${state.players.length} Man Scramble · ${state.course} · 2026`; renderAll()}
 function setPar(v){state.holes[state.currentHole].par=+v;save();renderAll()}
 function setScoreRel(rel){let h=state.holes[state.currentHole];h.score=h.par+rel;save();renderAll()}
 function pickShot(type,idx){state.holes[state.currentHole][type]=idx;save();renderAll()}
@@ -222,7 +239,7 @@ function strokesOnHole(i){
   const total=state.teamStrokes||0;
   const base=Math.floor(total/18);
   const extra=total%18;
-  return base + (holeHcp[i] <= extra ? 1 : 0);
+  return base + (currentCourse().hcp[i] <= extra ? 1 : 0);
 }
 function netTotalToPar(){
   return state.holes.reduce((sum,h,i)=>{
@@ -236,7 +253,8 @@ function streaks(){
 const shotLabels={drive:'Drive',approach:'Innspill',putt:'Putt'};
 function renderRound(){
   let h=state.holes[state.currentHole];
-  holeNo.textContent=state.currentHole+1; parLabel.textContent=h.par; hcpLabel.textContent=holeHcp[state.currentHole]; lengthLabel.textContent=holeLength[state.currentHole]; strokeLabel.textContent=strokesOnHole(state.currentHole); parSelect.value=h.par;
+  const course=currentCourse();
+  holeNo.textContent=state.currentHole+1; parLabel.textContent=h.par; hcpLabel.textContent=course.hcp[state.currentHole]; lengthLabel.textContent=course.length[state.currentHole]; strokeLabel.textContent=strokesOnHole(state.currentHole); parSelect.value=h.par;
   liveScore.textContent=fmt(netTotalToPar()); grossLabel.textContent=`Brutto: ${fmt(totalToPar())} · Tildelt: ${state.teamStrokes||0} slag`; throughLabel.textContent=`Gjennom ${completed().length} hull`;
   const st=streaks(); streakLabel.textContent=st.cur>=2?'🔥'.repeat(Math.min(4,st.cur))+` ${st.cur} birdies på rad`:'';
   scoreButtons.innerHTML=[-2,-1,0,1,2].map(r=>`<button class="${h.score===h.par+r?'active':''}" onclick="setScoreRel(${r})">${relativeLabel(r)}</button>`).join('');
@@ -250,8 +268,8 @@ function renderScore(){
   scoreViewTotal.textContent=fmt(netTotalToPar()); scoreViewThrough.textContent=`Netto · brutto ${fmt(totalToPar())} · ${state.teamStrokes||0} tildelte slag · gjennom ${completed().length} hull`;
   let hdr='<tr><th>Hull</th>'+state.holes.map((_,i)=>`<th>${i+1}</th>`).join('')+'</tr>';
   let par='<tr><th>Par</th>'+state.holes.map(h=>`<td>${h.par}</td>`).join('')+'</tr>';
-  let hcprow='<tr><th>HCP</th>'+holeHcp.map(x=>`<td>${x}</td>`).join('')+'</tr>';
-  let lenrow='<tr><th>Meter</th>'+holeLength.map(x=>`<td>${x}</td>`).join('')+'</tr>';
+  let hcprow='<tr><th>HCP</th>'+currentCourse().hcp.map(x=>`<td>${x}</td>`).join('')+'</tr>';
+  let lenrow='<tr><th>Meter</th>'+currentCourse().length.map(x=>`<td>${x}</td>`).join('')+'</tr>';
   let strokerow='<tr><th>Slag</th>'+state.holes.map((h,i)=>`<td>${strokesOnHole(i)}</td>`).join('')+'</tr>';
   let sc='<tr><th>Score</th>'+state.holes.map(h=>`<td>${h.score??'-'}</td>`).join('')+'</tr>';
   let rel='<tr><th>Brutto</th>'+state.holes.map(h=>`<td>${h.score==null?'-':fmt(h.score-h.par)}</td>`).join('')+'</tr>';
@@ -335,6 +353,7 @@ else{
   numPlayers.value=String(state.players.length);
   state.players.forEach((name,i)=>{const el=document.getElementById('p'+(i+1)); if(el) el.value=name});
   updatePlayerInputs();
+  courseSelect.value=state.courseId||'romerike';
   teamStrokes.value=state.teamStrokes||0;
 }
 </script>
