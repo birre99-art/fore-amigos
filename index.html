@@ -160,6 +160,7 @@
       <h2>Runde ferdig!</h2>
       <div class="score" id="finalScore">E</div>
       <div class="muted" id="finalMeta"></div>
+      <div class="muted" id="mvpMeta" style="margin-top:6px;font-weight:800;color:var(--gold)"></div>
       <div class="kpis" style="margin-top:16px">
         <div class="kpi"><b id="birdiesKpi">0</b><span>Birdies</span></div>
         <div class="kpi"><b id="eaglesKpi">0</b><span>Eagles</span></div>
@@ -274,14 +275,27 @@ function statBlock(title,type){
   }).join('');
   return `<div class="stat"><b>${title}</b><span>${picks} valg</span></div>${rows}`;
 }
+function mvpPoints(){
+  return state.players.map((_,idx)=>{
+    let pts=0;
+    state.holes.forEach(h=>{
+      if(h.score===null) return;
+      const rel=h.score-h.par, picks=['drive','approach','putt'].filter(t=>h[t]===idx).length;
+      if(rel<=-2) pts+=picks*2; else if(rel===-1) pts+=picks;
+    });
+    return pts;
+  });
+}
 function renderStats(){
   const birdies=state.holes.filter(h=>h.score!==null&&h.score===h.par-1).length;
   const eagles=state.holes.filter(h=>h.score!==null&&h.score<=h.par-2).length;
   const bogeys=state.holes.filter(h=>h.score!==null&&h.score>h.par).length;
   statsContent.innerHTML=statBlock('💣 Drive','drive')+statBlock('🎯 Innspill','approach')+statBlock('🧊 Putt','putt')+
     `<div class="kpis" style="margin-top:18px"><div class="kpi"><b>${birdies}</b><span>Birdies</span></div><div class="kpi"><b>${eagles}</b><span>Eagles</span></div><div class="kpi"><b>${bogeys}</b><span>Bogeys+</span></div></div>`;
+  const mvp=mvpPoints(), mvpMax=Math.max(...mvp);
+  let arr=[`<div class="award" style="grid-column:1/-1"><b>🏆 MVP</b><small>${mvpMax} poeng · ${leaderNames(mvp)} · ballen brukt på birdies/eagles</small></div>`];
   const shotTypes=[['Bombardier','drive'],['Sniper','approach'],['Ice Man','putt']];
-  let arr=shotTypes.map(([name,t])=>{const counts=state.players.map((_,idx)=>countPick(t,idx));return `<div class="award"><b>${name}</b><small>${leaderNames(counts)}</small></div>`});
+  arr=arr.concat(shotTypes.map(([name,t])=>{const counts=state.players.map((_,idx)=>countPick(t,idx));return `<div class="award"><b>${name}</b><small>${leaderNames(counts)}</small></div>`}));
   const soloCounts=state.players.map((_,idx)=>state.holes.filter(h=>h.drive===idx&&h.approach===idx&&h.putt===idx).length);
   const soloMax=Math.max(...soloCounts);
   arr.push(`<div class="award"><b>👑 Solo Job</b><small>${soloMax} hull · ${leaderNames(soloCounts)}</small></div>`);
@@ -292,6 +306,8 @@ function renderFinish(){
   birdiesKpi.textContent=state.holes.filter(h=>h.score!==null&&h.score===h.par-1).length;
   eaglesKpi.textContent=state.holes.filter(h=>h.score!==null&&h.score<=h.par-2).length;
   bestStreakKpi.textContent=streaks().best;
+  const mvp=mvpPoints(), mvpMax=Math.max(...mvp);
+  mvpMeta.textContent=mvpMax>0?`🏆 MVP: ${leaderNames(mvp)} (${mvpMax} poeng)`:'';
 }
 function renderAll(){renderRound();renderScore();renderStats();renderFinish()}
 function showView(v){
@@ -302,7 +318,9 @@ function showView(v){
   if(v==='finish')renderFinish(); if(v==='stats')renderStats(); if(v==='score')renderScore();
 }
 async function shareResult(){
-  const text=`FORE AMIGOS ⛳\n${state.team}: netto ${fmt(netTotalToPar())} · brutto ${fmt(totalToPar())} · ${state.teamStrokes||0} tildelte slag · gjennom ${completed().length} hull\nBirdies: ${state.holes.filter(h=>h.score!==null&&h.score===h.par-1).length} · Eagles: ${state.holes.filter(h=>h.score!==null&&h.score<=h.par-2).length} 🔥`;
+  const mvp=mvpPoints(), mvpMax=Math.max(...mvp);
+  const mvpLine=mvpMax>0?`\n🏆 MVP: ${leaderNames(mvp)} (${mvpMax} poeng)`:'';
+  const text=`FORE AMIGOS ⛳\n${state.team}: netto ${fmt(netTotalToPar())} · brutto ${fmt(totalToPar())} · ${state.teamStrokes||0} tildelte slag · gjennom ${completed().length} hull\nBirdies: ${state.holes.filter(h=>h.score!==null&&h.score===h.par-1).length} · Eagles: ${state.holes.filter(h=>h.score!==null&&h.score<=h.par-2).length} 🔥${mvpLine}`;
   if(navigator.share){try{await navigator.share({title:'Fore Amigos',text})}catch(e){}}
   else{await navigator.clipboard.writeText(text);alert('Resultatet er kopiert!')}
 }
