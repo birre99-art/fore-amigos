@@ -40,9 +40,16 @@
     .seg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
     .seg button{padding:11px 6px;border-radius:12px;border:1px solid var(--line);background:#0a1728;color:var(--text);font-weight:800}
     .seg button.active{background:var(--cyan);color:#052036;border-color:var(--cyan)}
-    .pickgrid{display:grid;grid-template-columns:88px 1fr 1fr;gap:8px;align-items:center;margin-top:9px}
-    .pickgrid .lbl{color:var(--muted);font-size:13px}.pick{border:1px solid var(--line);background:#0a1728;color:#fff;border-radius:12px;padding:10px;font-weight:800}
-    .pick.activeA{background:var(--blue);border-color:var(--blue)} .pick.activeB{background:var(--cyan);color:#082036;border-color:var(--cyan)}
+    .pickgrid{margin-top:9px}
+    .pick-row{margin:12px 0}
+    .pickgrid .lbl{color:var(--muted);font-size:13px;margin-bottom:6px}
+    .pick-buttons{display:flex;flex-wrap:wrap;gap:8px}
+    .pick-buttons .pick{flex:1 1 calc(50% - 8px);min-width:80px}
+    .pick{border:1px solid var(--line);background:#0a1728;color:#fff;border-radius:12px;padding:10px;font-weight:800}
+    .pick.active-0{background:var(--blue);border-color:var(--blue)}
+    .pick.active-1{background:var(--cyan);color:#082036;border-color:var(--cyan)}
+    .pick.active-2{background:var(--green);color:#062b12;border-color:var(--green)}
+    .pick.active-3{background:var(--gold);color:#2b1c00;border-color:var(--gold)}
     .hole-head{display:flex;justify-content:space-between;align-items:center}.hole-title{font-weight:900;font-size:20px}
     .badge{padding:6px 10px;border-radius:999px;background:#102844;border:1px solid var(--line);font-size:12px}
     .scorecard{overflow:auto}.scorecard table{border-collapse:separate;border-spacing:0;width:100%;min-width:620px;font-size:12px}
@@ -65,16 +72,28 @@
 <div class="app">
   <div class="top">
     <img class="logo" src="fore-amigos-logo.png" onerror="this.style.display='none'">
-    <div><h1>FORE AMIGOS</h1><div class="sub">2 Man Scramble · Romerike GK · 2026</div></div>
+    <div><h1>FORE AMIGOS</h1><div class="sub" id="subLabel">Scramble · Romerike GK · 2026</div></div>
   </div>
 
   <section id="setupView">
     <div class="card">
       <h2>Start runde</h2>
       <label>Lagnavn</label><input id="teamName" value="Fore Amigos">
+      <label>Antall spillere</label>
+      <select id="numPlayers" onchange="updatePlayerInputs()">
+        <option value="2" selected>2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+      </select>
       <div class="row">
         <div class="grow"><label>Spiller 1</label><input id="p1" value="Bjørn"></div>
         <div class="grow"><label>Spiller 2</label><input id="p2" value="Amigo"></div>
+      </div>
+      <div class="row hidden" id="p3Row">
+        <div class="grow"><label>Spiller 3</label><input id="p3" value="Spiller 3"></div>
+      </div>
+      <div class="row hidden" id="p4Row">
+        <div class="grow"><label>Spiller 4</label><input id="p4" value="Spiller 4"></div>
       </div>
       <label>Bane</label><input id="courseName" value="Romerike Golfklubb" readonly>
 <label>Tildelte slag til laget</label><input id="teamStrokes" type="number" min="0" max="54" value="0" inputmode="numeric">
@@ -110,11 +129,7 @@
       <h3>Score på hullet</h3>
       <div class="seg" id="scoreButtons"></div>
       <h3>Hvem sin ball brukes?</h3>
-      <div class="pickgrid">
-        <div class="lbl">Drive</div><button id="driveA" class="pick" onclick="pickShot('drive','A')"></button><button id="driveB" class="pick" onclick="pickShot('drive','B')"></button>
-        <div class="lbl">Innspill</div><button id="approachA" class="pick" onclick="pickShot('approach','A')"></button><button id="approachB" class="pick" onclick="pickShot('approach','B')"></button>
-        <div class="lbl">Putt</div><button id="puttA" class="pick" onclick="pickShot('putt','A')"></button><button id="puttB" class="pick" onclick="pickShot('putt','B')"></button>
-      </div>
+      <div class="pickgrid" id="pickGrid"></div>
     </div>
   </section>
 
@@ -166,25 +181,39 @@
 </nav>
 
 <script>
-const defaultPars=[4,4,4,5,3,4,4,5,3,4,3,5,4,3,5,5,3,4];
-const holeHcp=[10,16,18,6,12,4,2,14,8,13,17,7,1,9,3,5,11,15];
-const holeLength=[325,312,285,500,98,316,323,414,155,254,140,452,334,148,420,471,146,308];
+const defaultPars=[4,3,5,4,3,5,5,3,4,4,5,3,4,4,5,3,4,4];
+const holeHcp=[13,17,7,1,9,3,5,11,15,18,6,12,4,2,14,8,10,16];
+const holeLength=[254,140,452,334,148,470,471,146,308,285,500,98,316,310,414,150,325,310];
 let state = JSON.parse(localStorage.getItem('foreAmigosRound')||'null') || {
-  started:false, team:'Fore Amigos', p1:'Bjørn', p2:'Amigo', course:'Romerike Golfklubb',
+  started:false, team:'Fore Amigos', players:['Bjørn','Amigo'], course:'Romerike Golfklubb',
   teamStrokes:0, currentHole:0, holes:Array.from({length:18},(_,i)=>({par:defaultPars[i],score:null,drive:null,approach:null,putt:null}))
 };
+if(!state.players){
+  state.players=[state.p1||'Bjørn', state.p2||'Amigo'];
+  const legacyMap={A:0,B:1};
+  state.holes.forEach(h=>{['drive','approach','putt'].forEach(t=>{ if(h[t] in legacyMap) h[t]=legacyMap[h[t]]; })});
+  delete state.p1; delete state.p2;
+}
 
 function save(){try{localStorage.setItem('foreAmigosRound',JSON.stringify(state))}catch(e){console.warn('Kunne ikke lagre lokalt:',e)}}
 function fmt(n){return n===0?'E':n>0?`+${n}`:`${n}`}
 function relativeLabel(rel){return rel===-2?'Eagle':rel===-1?'Birdie':rel===0?'Par':rel===1?'Bogey':'+2'}
+function updatePlayerInputs(){
+  const n=parseInt(numPlayers.value,10);
+  document.getElementById('p3Row').classList.toggle('hidden', n<3);
+  document.getElementById('p4Row').classList.toggle('hidden', n<4);
+}
 function startRound(){
-  state.started=true; state.team=teamName.value.trim()||'Fore Amigos'; state.p1=p1.value.trim()||'Spiller 1'; state.p2=p2.value.trim()||'Spiller 2'; state.course=courseName.value.trim(); state.teamStrokes=Math.max(0,parseInt(teamStrokes.value||'0',10));
+  const n=parseInt(numPlayers.value,10);
+  const names=[];
+  for(let i=1;i<=n;i++){ const el=document.getElementById('p'+i); names.push((el&&el.value.trim())||('Spiller '+i)); }
+  state.started=true; state.team=teamName.value.trim()||'Fore Amigos'; state.players=names; state.course=courseName.value.trim(); state.teamStrokes=Math.max(0,parseInt(teamStrokes.value||'0',10));
   state.currentHole=0; save(); initRound(); showView('round');
 }
-function initRound(){document.getElementById('nav').classList.remove('hidden'); renderAll()}
+function initRound(){document.getElementById('nav').classList.remove('hidden'); subLabel.textContent=`${state.players.length} Man Scramble · Romerike GK · 2026`; renderAll()}
 function setPar(v){state.holes[state.currentHole].par=+v;save();renderAll()}
 function setScoreRel(rel){let h=state.holes[state.currentHole];h.score=h.par+rel;save();renderAll()}
-function pickShot(type,who){state.holes[state.currentHole][type]=who;save();renderAll()}
+function pickShot(type,idx){state.holes[state.currentHole][type]=idx;save();renderAll()}
 function changeHole(d){state.currentHole=Math.max(0,Math.min(17,state.currentHole+d));save();renderAll()}
 function completed(){return state.holes.filter(h=>h.score!==null)}
 function totalToPar(){return completed().reduce((a,h)=>a+h.score-h.par,0)}
@@ -203,17 +232,18 @@ function netTotalToPar(){
 function streaks(){
   let cur=0,best=0;for(const h of state.holes){if(h.score!==null && h.score<h.par){cur++;best=Math.max(best,cur)}else if(h.score!==null)cur=0;else break}return {cur,best}
 }
+const shotLabels={drive:'Drive',approach:'Innspill',putt:'Putt'};
 function renderRound(){
-  let h=state.holes[state.currentHole], p1=state.p1,p2=state.p2;
+  let h=state.holes[state.currentHole];
   holeNo.textContent=state.currentHole+1; parLabel.textContent=h.par; hcpLabel.textContent=holeHcp[state.currentHole]; lengthLabel.textContent=holeLength[state.currentHole]; strokeLabel.textContent=strokesOnHole(state.currentHole); parSelect.value=h.par;
   liveScore.textContent=fmt(netTotalToPar()); grossLabel.textContent=`Brutto: ${fmt(totalToPar())} · Tildelt: ${state.teamStrokes||0} slag`; throughLabel.textContent=`Gjennom ${completed().length} hull`;
   const st=streaks(); streakLabel.textContent=st.cur>=2?'🔥'.repeat(Math.min(4,st.cur))+` ${st.cur} birdies på rad`:'';
   scoreButtons.innerHTML=[-2,-1,0,1,2].map(r=>`<button class="${h.score===h.par+r?'active':''}" onclick="setScoreRel(${r})">${relativeLabel(r)}</button>`).join('');
-  for(const t of ['drive','approach','putt']){
-    document.getElementById(t+'A').textContent=p1; document.getElementById(t+'B').textContent=p2;
-    document.getElementById(t+'A').className='pick'+(h[t]==='A'?' activeA':'');
-    document.getElementById(t+'B').className='pick'+(h[t]==='B'?' activeB':'');
-  }
+  pickGrid.innerHTML=['drive','approach','putt'].map(t=>`
+    <div class="pick-row">
+      <div class="lbl">${shotLabels[t]}</div>
+      <div class="pick-buttons">${state.players.map((name,idx)=>`<button class="pick${h[t]===idx?' active-'+idx:''}" onclick="pickShot('${t}',${idx})">${name}</button>`).join('')}</div>
+    </div>`).join('');
 }
 function renderScore(){
   scoreViewTotal.textContent=fmt(netTotalToPar()); scoreViewThrough.textContent=`Netto · brutto ${fmt(totalToPar())} · ${state.teamStrokes||0} tildelte slag · gjennom ${completed().length} hull`;
@@ -227,12 +257,22 @@ function renderScore(){
   let net='<tr><th>Netto</th>'+state.holes.map((h,i)=>`<td>${h.score==null?'-':fmt(h.score-strokesOnHole(i)-h.par)}</td>`).join('')+'</tr>';
   scoreTable.innerHTML=hdr+par+hcprow+lenrow+strokerow+sc+rel+net;
 }
-function countPick(type,who){return state.holes.filter(h=>h[type]===who).length}
+function countPick(type,idx){return state.holes.filter(h=>h[type]===idx).length}
+function leaderNames(counts){
+  const max=Math.max(...counts);
+  if(max===0) return 'Ingen';
+  const leaders=state.players.filter((_,idx)=>counts[idx]===max);
+  return leaders.length===state.players.length?'Delt':leaders.join(' / ');
+}
+const playerColors=['blue','cyan','green','gold'];
 function statBlock(title,type){
-  const a=countPick(type,'A'), b=countPick(type,'B'), total=a+b||1, ap=Math.round(a/total*100), bp=100-ap;
-  return `<div class="stat"><b>${title}</b><span>${a+b} valg</span></div>
-  <div class="muted">${state.p1} ${ap}% · ${state.p2} ${bp}%</div>
-  <div class="bar"><span style="width:${ap}%"></span></div>`;
+  const counts=state.players.map((_,idx)=>countPick(type,idx));
+  const picks=counts.reduce((a,b)=>a+b,0);
+  const rows=state.players.map((name,idx)=>{
+    const pct=picks?Math.round(counts[idx]/picks*100):0;
+    return `<div class="muted">${name} ${pct}%</div><div class="bar"><span style="width:${pct}%;background:var(--${playerColors[idx]})"></span></div>`;
+  }).join('');
+  return `<div class="stat"><b>${title}</b><span>${picks} valg</span></div>${rows}`;
 }
 function renderStats(){
   const birdies=state.holes.filter(h=>h.score!==null&&h.score===h.par-1).length;
@@ -241,10 +281,10 @@ function renderStats(){
   statsContent.innerHTML=statBlock('💣 Drive','drive')+statBlock('🎯 Innspill','approach')+statBlock('🧊 Putt','putt')+
     `<div class="kpis" style="margin-top:18px"><div class="kpi"><b>${birdies}</b><span>Birdies</span></div><div class="kpi"><b>${eagles}</b><span>Eagles</span></div><div class="kpi"><b>${bogeys}</b><span>Bogeys+</span></div></div>`;
   const shotTypes=[['Bombardier','drive'],['Sniper','approach'],['Ice Man','putt']];
-  let arr=shotTypes.map(([name,t])=>{let a=countPick(t,'A'),b=countPick(t,'B');return `<div class="award"><b>${name}</b><small>${a===b?'Delt':(a>b?state.p1:state.p2)}</small></div>`});
-  let soloA=state.holes.filter(h=>h.drive==='A'&&h.approach==='A'&&h.putt==='A').length;
-  let soloB=state.holes.filter(h=>h.drive==='B'&&h.approach==='B'&&h.putt==='B').length;
-  arr.push(`<div class="award"><b>👑 Solo Job</b><small>${Math.max(soloA,soloB)} hull · ${soloA===soloB?'Delt':(soloA>soloB?state.p1:state.p2)}</small></div>`);
+  let arr=shotTypes.map(([name,t])=>{const counts=state.players.map((_,idx)=>countPick(t,idx));return `<div class="award"><b>${name}</b><small>${leaderNames(counts)}</small></div>`});
+  const soloCounts=state.players.map((_,idx)=>state.holes.filter(h=>h.drive===idx&&h.approach===idx&&h.putt===idx).length);
+  const soloMax=Math.max(...soloCounts);
+  arr.push(`<div class="award"><b>👑 Solo Job</b><small>${soloMax} hull · ${leaderNames(soloCounts)}</small></div>`);
   awards.innerHTML=arr.join('');
 }
 function renderFinish(){
@@ -273,7 +313,11 @@ function resetRound(){
 if(state.started){initRound();showView('round')}
 else{
   showView('setup');
-  if(document.getElementById('teamStrokes')) teamStrokes.value=state.teamStrokes||0;
+  teamName.value=state.team||'Fore Amigos';
+  numPlayers.value=String(state.players.length);
+  state.players.forEach((name,i)=>{const el=document.getElementById('p'+(i+1)); if(el) el.value=name});
+  updatePlayerInputs();
+  teamStrokes.value=state.teamStrokes||0;
 }
 </script>
 </body>
